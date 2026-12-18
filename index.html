@@ -4,6 +4,13 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>莲斋医意立斋案疏 · 医案检索</title>
+<meta name="description" content="《莲斋医意立斋案疏》医案数据库：明·薛己（立斋）医案 257 则，清·叶崧逐案作疏，全文检索、三十四门、方剂索引，附叶桂、陈士铎、傅青主治法对照。">
+<meta name="theme-color" content="#3a3226">
+<meta property="og:type" content="website">
+<meta property="og:title" content="莲斋医意立斋案疏 · 医案检索">
+<meta property="og:description" content="明·薛己医案 257 则，清·叶崧案疏；全文检索、方剂索引、名家治法对照。">
+<meta property="og:url" content="https://idavailable.github.io/lianzhai-yianshu/">
+<link rel="icon" type="image/svg+xml" href="favicon.svg">
 <style>
   :root {
     --paper: #f5f0e4;
@@ -25,10 +32,26 @@
     line-height: 1.9;
   }
   header {
+    position: relative;
     background: linear-gradient(180deg, #3a3226 0%, #4a4030 100%);
     color: #efe6d0;
     padding: 28px 24px 20px;
     border-bottom: 4px double var(--gold);
+  }
+  header .home-link {
+    position: absolute;
+    top: 16px;
+    right: 20px;
+    font-size: .74rem;
+    color: #d8c69a;
+    text-decoration: none;
+    letter-spacing: .1em;
+    border-bottom: 1px dashed rgba(216, 198, 154, .45);
+    padding-bottom: 1px;
+  }
+  header .home-link:hover { color: #fff3d6; border-bottom-color: #fff3d6; }
+  @media (max-width: 640px) {
+    header .home-link { position: static; display: inline-block; margin-bottom: 10px; }
   }
   header h1 {
     font-size: 1.7rem;
@@ -327,6 +350,7 @@
 </head>
 <body>
 <header>
+  <a class="home-link" href="https://idavailable.github.io/">← 小站入口</a>
   <h1>莲斋医意立斋案疏</h1>
   <div class="sub">明 · 薛己（立斋）医案 ｜ 清 · 叶崧 案疏 ｜ 医案二百五十七则 · 门类三十有四 · 附叶桂、陈士铎、傅青主治法对照</div>
 </header>
@@ -376,7 +400,7 @@
   </main>
 </div>
 
-<footer>《莲斋医意立斋案疏》医案数据库 · 原文以精简版为据，校按、脚注悉仍其旧 ｜ 仅供文献研究之用</footer>
+<footer>《莲斋医意立斋案疏》医案数据库 · 原文以精简版为据，校按、脚注悉仍其旧 ｜ 仅供文献研究之用 · <a href="https://idavailable.github.io/" style="color:inherit;">← 小站入口</a></footer>
 
 <div class="modal-mask" id="modalMask">
   <div class="modal">
