@@ -223,6 +223,7 @@
     color: var(--ink-light);
   }
   .modal-head button:hover { border-color: var(--cinnabar-soft); color: var(--cinnabar); }
+  .modal-head button:disabled { opacity: .4; cursor: default; }
   .modal-body { padding: 20px 26px 30px; overflow-y: auto; }
   .sec-title {
     font-size: .92rem;
@@ -333,6 +334,42 @@
   .pager button:disabled { opacity: .4; cursor: default; }
   .pager span { font-size: .82rem; color: var(--ink-light); }
 
+  body.modal-open { overflow: hidden; }
+  .empty-state {
+    text-align: center;
+    padding: 48px 16px;
+    color: var(--ink-light);
+    font-size: .9rem;
+    border: 1px dashed var(--line);
+    border-radius: 4px;
+    background: #fbf8ef;
+  }
+  .empty-state button {
+    margin-top: 12px;
+    font-family: inherit;
+    font-size: .82rem;
+    padding: 5px 14px;
+    border: 1px solid var(--cinnabar-soft);
+    background: transparent;
+    color: var(--cinnabar);
+    border-radius: 3px;
+    cursor: pointer;
+  }
+  .empty-state button:hover { background: var(--cinnabar); color: #f8f3e7; }
+  .chips .clear-all {
+    border-style: dashed;
+    color: var(--cinnabar);
+    background: transparent;
+  }
+  .chips .clear-all:hover { background: var(--cinnabar); color: #f8f3e7; border-color: var(--cinnabar); }
+  .sr-only {
+    position: absolute;
+    width: 1px; height: 1px;
+    padding: 0; margin: -1px;
+    overflow: hidden; clip: rect(0, 0, 0, 0);
+    white-space: nowrap; border: 0;
+  }
+
   footer {
     text-align: center;
     font-size: .75rem;
@@ -371,13 +408,13 @@
 
     <div id="viewCases">
       <div class="searchbar">
-        <input type="text" id="q" placeholder="检索原文 / 崧疏 / 脚注，如：补中益气、口眼㖞斜、晡热、肝木乘脾……">
-        <select id="fOutcome">
+        <input type="text" id="q" aria-label="检索医案原文、崧疏、脚注、方药" placeholder="检索原文 / 崧疏 / 脚注，多个词用空格分隔，如：补中益气 发热">
+        <select id="fOutcome" aria-label="按转归筛选">
           <option value="">转归（全部）</option>
           <option value="愈">痊愈向安</option>
           <option value="殁">殁 / 不治</option>
         </select>
-        <select id="fPart">
+        <select id="fPart" aria-label="按编次筛选">
           <option value="">编次（全部）</option>
           <option value="正编">正编</option>
           <option value="补遗">补遗</option>
@@ -403,13 +440,13 @@
 <footer>《莲斋医意立斋案疏》医案数据库 · 原文以精简版为据，校按、脚注悉仍其旧 ｜ 仅供文献研究之用 · <a href="https://idavailable.github.io/" style="color:inherit;">← 小站入口</a></footer>
 
 <div class="modal-mask" id="modalMask">
-  <div class="modal">
+  <div class="modal" id="modal" role="dialog" aria-modal="true" aria-labelledby="mTitle" tabindex="-1">
     <div class="modal-head">
       <span class="t" id="mTitle"></span>
       <span class="nav">
-        <button id="mPrev">← 前案</button>
-        <button id="mNext">后案 →</button>
-        <button id="mClose">关闭</button>
+        <button id="mPrev" aria-label="前一条医案">← 前案</button>
+        <button id="mNext" aria-label="后一条医案">后案 →</button>
+        <button id="mClose" aria-label="关闭医案详情">关闭</button>
       </span>
     </div>
     <div class="modal-body" id="mBody"></div>
@@ -427,9 +464,18 @@
   const state = {
     q: "", cat: "", formula: "", outcome: "", part: "", page: 1, current: -1
   };
+  let lastFocus = null;
 
   const $ = (id) => document.getElementById(id);
-  const esc = (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  const esc = (s) => String(s)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+  const escRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  /** 空格分词：多个词为「且」关系 */
+  const queryTerms = () => state.q.split(/\s+/).filter(Boolean);
 
   /* ---------- sidebar ---------- */
   const catList = $("catList");
@@ -479,22 +525,39 @@
     if (state.formula && !c.formulas.includes(state.formula)) return false;
     if (state.outcome === "愈" && !/愈|痊|安|苏/.test(c.outcome)) return false;
     if (state.outcome === "殁" && !/殁|殒|不治|不起/.test(c.outcome)) return false;
-    if (state.q) {
-      const q = state.q;
-      const hay = c.original + c.shu + c.patient + c.category + c.formulas.join(" ") +
-        c.footnotes.map((f) => f.text).join(" ");
-      if (!hay.includes(q)) return false;
+    const terms = queryTerms();
+    if (terms.length) {
+      const hay = [
+        c.original, c.shu, c.patient, c.category, c.formulas.join(" "),
+        c.footnotes.map((f) => f.text).join(" "), c.outcome
+      ].join("\n").toLowerCase();
+      if (!terms.every((t) => hay.includes(t.toLowerCase()))) return false;
     }
     return true;
   }
 
+  /** 先按关键词切分原文再转义，避免在 HTML 实体上做替换 */
   function hl(text) {
-    let t = esc(text);
-    if (state.q && state.q.length >= 1) {
-      const q = esc(state.q).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-      t = t.replace(new RegExp(q, "g"), (m) => "<mark>" + m + "</mark>");
+    const terms = queryTerms();
+    if (!terms.length) return esc(text);
+    const re = new RegExp(
+      terms.slice().sort((a, b) => b.length - a.length).map(escRe).join("|"),
+      "gi"
+    );
+    let out = "", last = 0, m;
+    while ((m = re.exec(text))) {
+      if (m[0].length === 0) { re.lastIndex++; continue; }
+      out += esc(text.slice(last, m.index)) + "<mark>" + esc(m[0]) + "</mark>";
+      last = m.index + m[0].length;
     }
-    return t;
+    return out + esc(text.slice(last));
+  }
+
+  function resetFilters() {
+    state.q = ""; state.cat = ""; state.formula = "";
+    state.outcome = ""; state.part = ""; state.page = 1;
+    $("q").value = ""; $("fOutcome").value = ""; $("fPart").value = "";
+    render();
   }
 
   /* ---------- render list ---------- */
@@ -513,26 +576,54 @@
 
     $("statLine").textContent =
       "共 " + list.length + " 案" +
+      (state.part ? " ｜ 编次：" + state.part : "") +
       (state.cat ? " ｜ 门类：" + state.cat : "") +
       (state.formula ? " ｜ 方剂：" + state.formula : "") +
+      (state.outcome ? " ｜ 转归：" + (state.outcome === "愈" ? "痊愈向安" : "殁 / 不治") : "") +
       (state.q ? " ｜ 检索：" + state.q : "");
 
     // chips
     const chips = [];
+    if (state.part) chips.push(["编次", state.part, () => { state.part = ""; $("fPart").value = ""; }]);
     if (state.cat) chips.push(["门类", state.cat, () => (state.cat = "")]);
     if (state.formula) chips.push(["方剂", state.formula, () => (state.formula = "")]);
+    if (state.outcome) chips.push(["转归", state.outcome === "愈" ? "痊愈向安" : "殁 / 不治", () => { state.outcome = ""; $("fOutcome").value = ""; }]);
     if (state.q) chips.push(["检索", state.q, () => { state.q = ""; $("q").value = ""; }]);
     $("activeChips").innerHTML = "";
     chips.forEach(([k, v, clear]) => {
       const s = document.createElement("span");
       s.className = "on";
+      s.setAttribute("role", "button");
+      s.tabIndex = 0;
+      s.title = "点击移除该筛选条件";
       s.textContent = k + "：" + v + " ✕";
-      s.onclick = () => { clear(); state.page = 1; render(); };
+      const apply = () => { clear(); state.page = 1; render(); };
+      s.onclick = apply;
+      s.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); apply(); } };
       $("activeChips").appendChild(s);
     });
+    if (chips.length > 1) {
+      const clear = document.createElement("span");
+      clear.className = "clear-all";
+      clear.textContent = "清空全部筛选";
+      clear.onclick = resetFilters;
+      $("activeChips").appendChild(clear);
+    }
 
     const box = $("caseList");
     box.innerHTML = "";
+    if (!list.length) {
+      const empty = document.createElement("div");
+      empty.className = "empty-state";
+      empty.innerHTML = "没有符合条件的医案。<br>试试减少筛选条件，或更换关键词。";
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.textContent = "清空全部筛选";
+      btn.onclick = resetFilters;
+      empty.appendChild(document.createElement("br"));
+      empty.appendChild(btn);
+      box.appendChild(empty);
+    }
     slice.forEach((c) => {
       const div = document.createElement("div");
       div.className = "case-card";
@@ -581,9 +672,17 @@
     });
   }
 
-  function openCase(no) {
-    const c = cases[no - 1];
-    state.current = no;
+  function openCase(no, opts) {
+    const idx = cases.findIndex((x) => x.no === no);
+    if (idx < 0) return;
+    const c = cases[idx];
+    if (!opts || opts.syncHash !== false) {
+      if (location.hash !== "#case-" + c.no) {
+        history.pushState(null, "", "#case-" + c.no);
+      }
+    }
+    if (state.current === -1) lastFocus = document.activeElement;
+    state.current = idx;
     $("mTitle").textContent = "案" + c.no + " ｜ " + c.part + " · " + c.category;
     let html = "";
     html += '<div class="meta-line">患者：' + esc(c.patient) +
@@ -607,15 +706,66 @@
     }
     $("mBody").innerHTML = html;
     $("modalMask").classList.add("show");
+    document.body.classList.add("modal-open");
     $("mBody").scrollTop = 0;
+    $("mPrev").disabled = idx === 0;
+    $("mNext").disabled = idx === cases.length - 1;
+    $("mClose").focus();
   }
-  function closeCase() { $("modalMask").classList.remove("show"); state.current = -1; }
-  $("mClose").onclick = closeCase;
+  function closeCase(opts) {
+    if (state.current === -1) return;
+    $("modalMask").classList.remove("show");
+    document.body.classList.remove("modal-open");
+    state.current = -1;
+    if (!opts || opts.syncHash !== false) {
+      if (/^#case-\d+$/.test(location.hash)) {
+        history.replaceState(null, "", location.pathname + location.search);
+      }
+    }
+    if (lastFocus && typeof lastFocus.focus === "function") lastFocus.focus();
+    lastFocus = null;
+  }
+  $("mClose").onclick = () => closeCase();
   $("modalMask").onclick = (e) => { if (e.target.id === "modalMask") closeCase(); };
-  $("mPrev").onclick = () => { if (state.current > 1) openCase(state.current - 1); };
-  $("mNext").onclick = () => { if (state.current < cases.length) openCase(state.current + 1); };
+  $("mPrev").onclick = () => { if (state.current > 0) openCase(cases[state.current - 1].no); };
+  $("mNext").onclick = () => { if (state.current < cases.length - 1) openCase(cases[state.current + 1].no); };
+
+  function syncFromHash() {
+    const m = location.hash.match(/^#case-(\d+)$/);
+    if (m) {
+      openCase(Number(m[1]), { syncHash: false });
+    } else if (state.current !== -1) {
+      closeCase({ syncHash: false });
+    }
+  }
+  window.addEventListener("hashchange", syncFromHash);
+  window.addEventListener("popstate", syncFromHash);
+
   document.addEventListener("keydown", (e) => {
-    if (e.key === "Escape") closeCase();
+    const tag = (e.target && e.target.tagName || "").toLowerCase();
+    const typing = tag === "input" || tag === "textarea" || tag === "select";
+    if (state.current !== -1) {
+      if (e.key === "Escape") { e.preventDefault(); closeCase(); return; }
+      if (!typing && (e.key === "ArrowLeft" || e.key === "ArrowRight")) {
+        e.preventDefault();
+        if (e.key === "ArrowLeft" && state.current > 0) openCase(cases[state.current - 1].no);
+        if (e.key === "ArrowRight" && state.current < cases.length - 1) openCase(cases[state.current + 1].no);
+        return;
+      }
+      if (e.key === "Tab") {
+        const focusables = Array.from($("modal").querySelectorAll("button:not([disabled])"));
+        if (!focusables.length) return;
+        const first = focusables[0], last = focusables[focusables.length - 1];
+        if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+        else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+      }
+      return;
+    }
+    if (e.key === "/" && !typing) {
+      e.preventDefault();
+      $("q").focus();
+      $("q").select();
+    }
   });
 
   /* ---------- masters ---------- */
@@ -658,6 +808,7 @@
   };
 
   render();
+  syncFromHash();
 })();
 </script>
 </body>
